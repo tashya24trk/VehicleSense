@@ -1,0 +1,7 @@
+flask>=3.0
+ultralytics>=8.3
+opencv-python-headless
+numpy
+pillow>=10.0
+# Optional: only needed for the MobileNetV2 comparison card
+# tensorflow

@@ -1,0 +1,1897 @@
+<!doctype html>
+<html lang="id" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VehicleSense — Spatial Detection</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%233f3832'/%3E%3Cpath d='M7 11V7h4M21 7h4v4M7 21v4h4M21 25h4v-4' stroke='%23d9c7b6' stroke-width='2' fill='none' stroke-linecap='square'/%3E%3Cpath d='M9 17l3.5-5h7L23 17v3h-2v-1.5H11V20H9v-3z' stroke='%23dbb947' stroke-width='1.8' fill='none' stroke-linejoin='round'/%3E%3Ccircle cx='12.5' cy='17' r='1' fill='%23dbb947'/%3E%3Ccircle cx='19.5' cy='17' r='1' fill='%23dbb947'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Asphalt Night Road Palette */
+  --bg:#28231f;
+  --bg-subtle:#332d28;
+  --surface:#3f3832;
+  --surface-2:#4b423b;
+  --surface-hover:#584d44;
+  --border:#6b5a4e;
+  --border-strong:#827472;
+  --ink:#f3ede6;
+  --ink-2:#d9c7b6;
+  --ink-3:#ac998d;
+  --accent:#dbb947;
+  --accent-ink:#3f3832;
+  --bus:#dbb947;
+  --car:#a0b8da;
+  --motor:#d9c7b6;
+  --spotlight:rgba(219,185,71,0.08);
+  --radius:4px;
+  --font-sans:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  --font-mono:"JetBrains Mono","SFMono-Regular",Consolas,monospace;
+}
+
+:root[data-theme="light"]{
+  /* Daylight Highway Sky & Concrete Palette */
+  --bg:#eef2f7;
+  --bg-subtle:#d0dcee;
+  --surface:#f7f4ef;
+  --surface-2:#eae2d9;
+  --surface-hover:#e1d5c8;
+  --border:#c9b8a8;
+  --border-strong:#827472;
+  --ink:#3f3832;
+  --ink-2:#6b5a4e;
+  --ink-3:#827472;
+  --accent:#3f3832;
+  --accent-ink:#dbb947;
+  --bus:#d8a646;
+  --car:#76899b;
+  --motor:#a08d49;
+  --spotlight:rgba(160,184,218,0.16);
+}
+
+*{box-sizing:border-box;box-shadow:none !important}
+[hidden]{display:none !important}
+html,body{margin:0;padding:0;min-height:100%}
+body{
+  background:var(--bg);
+  color:var(--ink);
+  font-family:var(--font-sans);
+  font-size:14px;
+  line-height:1.5;
+  -webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+  padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);
+}
+
+/* Antigravity-style cursor particle lattice */
+#bg-field{
+  position:fixed;
+  inset:0;
+  width:100%;
+  height:100%;
+  z-index:0;
+  pointer-events:none;
+}
+
+/* Custom dynamic cursor dot (desktop fine pointer) */
+.cursor-dot{
+  position:fixed;
+  top:0;
+  left:0;
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:var(--accent);
+  margin:-3px 0 0 -3px;
+  pointer-events:none;
+  z-index:9999;
+  opacity:0;
+  transition:opacity .2s ease;
+  will-change:transform;
+}
+.cursor-dot.active{opacity:1}
+@media (pointer:coarse),(hover:none){
+  .cursor-dot{display:none !important}
+}
+
+/* Layout Shell */
+.shell{
+  position:relative;
+  z-index:1;
+  max-width:1200px;
+  margin:0 auto;
+  padding:20px 24px 36px;
+}
+
+/* Flat Header */
+.topbar{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  padding-bottom:16px;
+  margin-bottom:18px;
+  border-bottom:1px solid var(--border);
+}
+.brand{display:flex;align-items:center;gap:14px}
+.brand-mark{
+  width:42px;
+  height:42px;
+  border:1px solid var(--border-strong);
+  border-radius:var(--radius);
+  display:grid;
+  place-items:center;
+  background:var(--surface);
+  flex-shrink:0;
+}
+.brand-mark svg{width:26px;height:26px;stroke:var(--ink);fill:none;stroke-width:1.65;stroke-linecap:square;stroke-linejoin:round}
+.brand-title{display:flex;align-items:baseline;gap:10px}
+.brand-title h1{margin:0;font-size:1.1rem;font-weight:600;letter-spacing:-0.02em}
+.brand-tag{
+  font-family:var(--font-mono);
+  font-size:0.68rem;
+  letter-spacing:0.06em;
+  text-transform:uppercase;
+  color:var(--ink-3);
+  border:1px solid var(--border);
+  padding:2px 6px;
+  border-radius:2px;
+}
+.brand-sub{margin:2px 0 0;font-size:0.8rem;color:var(--ink-2)}
+
+.topbar-right{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.sys-pill{
+  font-family:var(--font-mono);
+  font-size:0.72rem;
+  color:var(--ink-2);
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:6px 10px;
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+}
+.pulse-dot{width:6px;height:6px;border-radius:50%;background:var(--ink-2)}
+.pulse-dot.ready{background:var(--accent)}
+
+.seg{
+  display:inline-flex;
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  background:var(--surface);
+  padding:2px;
+  gap:2px;
+}
+.seg button{
+  border:0;
+  background:transparent;
+  color:var(--ink-2);
+  padding:5px 10px;
+  font-size:0.74rem;
+  font-family:var(--font-mono);
+  font-weight:500;
+  border-radius:2px;
+  cursor:pointer;
+}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+
+/* Opening / Landing View */
+.landing{
+  position:relative;
+  z-index:1;
+  min-height:100dvh;
+  max-width:1160px;
+  margin:0 auto;
+  padding:22px 24px 28px;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  gap:32px;
+  transition:opacity .28s ease,transform .28s ease;
+}
+.landing.leaving{opacity:0;transform:translateY(-10px);pointer-events:none}
+.landing[hidden]{display:none}
+.landing-nav{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+}
+.landing-brand{
+  display:inline-flex;
+  align-items:center;
+  gap:10px;
+  font-weight:600;
+  font-size:0.95rem;
+  letter-spacing:-0.01em;
+}
+.landing-brand .brand-mark{width:34px;height:34px}
+.landing-brand .brand-mark svg{width:20px;height:20px}
+
+.hero{
+  max-width:780px;
+  margin:auto 0;
+  padding:24px 0;
+}
+.hero-eyebrow{
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  font-family:var(--font-mono);
+  font-size:0.72rem;
+  letter-spacing:0.08em;
+  text-transform:uppercase;
+  color:var(--ink-2);
+  border:1px solid var(--border-strong);
+  background:var(--surface);
+  padding:5px 11px;
+  border-radius:var(--radius);
+  margin-bottom:22px;
+}
+.hero-eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.hero-title{
+  margin:0;
+  font-size:clamp(2.15rem,5.2vw,3.85rem);
+  font-weight:700;
+  line-height:1.06;
+  letter-spacing:-0.035em;
+  color:var(--ink);
+}
+.hero-title em{
+  font-style:normal;
+  color:var(--accent);
+}
+:root[data-theme="light"] .hero-title em{
+  color:var(--ink);
+  text-decoration:underline;
+  text-decoration-color:var(--bus);
+  text-decoration-thickness:4px;
+  text-underline-offset:6px;
+}
+.hero-desc{
+  margin:18px 0 28px;
+  max-width:560px;
+  font-size:1rem;
+  line-height:1.6;
+  color:var(--ink-2);
+}
+.hero-actions{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:14px;
+  margin-bottom:40px;
+}
+.start-btn{
+  padding:13px 26px;
+  font-size:0.94rem;
+  font-weight:600;
+  letter-spacing:-0.01em;
+}
+.start-btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2.2;transition:transform .18s ease}
+.start-btn:hover svg{transform:translateX(3px)}
+.hero-meta{
+  font-family:var(--font-mono);
+  font-size:0.74rem;
+  color:var(--ink-3);
+}
+
+.hero-specs{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  border:1px solid var(--border);
+  background:var(--surface);
+  border-radius:var(--radius);
+}
+@media(max-width:700px){
+  .hero-specs{grid-template-columns:1fr}
+}
+.spec-cell{
+  padding:14px 16px;
+  border-right:1px solid var(--border);
+}
+.spec-cell:last-child{border-right:0}
+@media(max-width:700px){
+  .spec-cell{border-right:0;border-bottom:1px solid var(--border)}
+  .spec-cell:last-child{border-bottom:0}
+}
+.spec-num{
+  font-family:var(--font-mono);
+  font-size:0.68rem;
+  letter-spacing:0.08em;
+  color:var(--ink-3);
+  margin-bottom:4px;
+}
+.spec-name{font-size:0.86rem;font-weight:600;color:var(--ink)}
+.spec-note{font-size:0.76rem;color:var(--ink-2);margin-top:2px}
+
+.shell[hidden]{display:none}
+.shell.entering{animation:fadeUp .28s ease}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.brand.clickable-brand{cursor:pointer}
+
+/* Layout Shell */
+.workspace{
+  display:grid;
+  grid-template-columns:minmax(0,1.5fr) minmax(310px,1fr);
+  gap:16px;
+  align-items:start;
+}
+@media(max-width:900px){
+  .workspace{grid-template-columns:1fr}
+  .shell{padding:16px}
+}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+
+/* Flat Card with Cursor Spotlight */
+.card{
+  position:relative;
+  background:var(--surface);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:16px;
+  overflow:hidden;
+  transition:border-color .2s ease;
+}
+.card::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  background:radial-gradient(400px circle at var(--mx,-999px) var(--my,-999px), var(--spotlight), transparent 65%);
+  pointer-events:none;
+  opacity:0;
+  transition:opacity .25s ease;
+}
+.card:hover::before{opacity:1}
+.card:hover{border-color:var(--border-strong)}
+.card > *{position:relative;z-index:1}
+
+.card-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  margin-bottom:12px;
+}
+.card-title{
+  margin:0;
+  font-size:0.76rem;
+  font-family:var(--font-mono);
+  font-weight:600;
+  text-transform:uppercase;
+  letter-spacing:0.08em;
+  color:var(--ink-2);
+}
+.card-badge{
+  font-family:var(--font-mono);
+  font-size:0.7rem;
+  color:var(--ink-2);
+  border:1px solid var(--border);
+  background:var(--surface-2);
+  padding:2px 8px;
+  border-radius:2px;
+  max-width:240px;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+/* Stage Viewport */
+.stage{
+  position:relative;
+  aspect-ratio:16/10;
+  background:var(--bg-subtle);
+  border:1px dashed var(--border-strong);
+  border-radius:var(--radius);
+  overflow:hidden;
+  display:grid;
+  place-items:center;
+  text-align:center;
+  transition:border-color .18s ease,background .18s ease;
+}
+.stage.clickable{cursor:pointer}
+.stage.clickable:hover,.stage.drag{border-color:var(--accent);background:var(--surface-hover)}
+.stage.has-media{border-style:solid;border-color:var(--border);background:#000;cursor:default}
+.stage img,.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.stage img,.stage video{object-fit:contain;background:#000}
+.stage canvas#ov{pointer-events:none;z-index:2}
+
+.stage-empty{
+  position:relative;
+  z-index:1;
+  padding:24px;
+  max-width:360px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:8px;
+  pointer-events:none;
+}
+.stage-empty-icon{
+  width:40px;
+  height:40px;
+  border:1px solid var(--border-strong);
+  border-radius:var(--radius);
+  display:grid;
+  place-items:center;
+  color:var(--ink-2);
+  background:var(--surface);
+  margin-bottom:4px;
+}
+.stage-empty-icon svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.6}
+.stage-empty strong{font-size:0.9rem;font-weight:500;color:var(--ink)}
+.stage-empty span{font-size:0.8rem;color:var(--ink-3)}
+
+.stage-hud{
+  position:absolute;
+  top:10px;
+  left:10px;
+  z-index:4;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  pointer-events:none;
+}
+.hud-tag{
+  font-family:var(--font-mono);
+  font-size:0.68rem;
+  padding:3px 8px;
+  border-radius:2px;
+  background:rgba(63,56,50,0.88);
+  color:#f3ede6;
+  border:1px solid rgba(217,199,182,0.28);
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+}
+.rec-dot{width:6px;height:6px;border-radius:50%;background:#dbb947;animation:blink 1.1s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+
+/* Flat Controls */
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+button,.btn,select{
+  font-family:var(--font-sans);
+  font-size:0.82rem;
+  font-weight:500;
+  padding:8px 13px;
+  border:1px solid var(--border-strong);
+  background:var(--surface-2);
+  color:var(--ink);
+  border-radius:var(--radius);
+  cursor:pointer;
+  text-decoration:none;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  transition:background .15s ease,border-color .15s ease,color .15s ease,transform .15s ease;
+}
+button:hover:not(:disabled),.btn:hover{background:var(--surface-hover);border-color:var(--ink-2)}
+button.primary,.btn.primary{
+  background:var(--accent);
+  color:var(--accent-ink);
+  border-color:var(--accent);
+  font-weight:600;
+}
+button.primary:hover:not(:disabled),.btn.primary:hover{opacity:0.88;background:var(--accent)}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{opacity:0.38;cursor:not-allowed}
+select{padding-right:24px}
+:is(button,input,select,a):focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+input[type="file"].sr-file{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+
+/* Progress & Status */
+.prog-wrap{margin-top:12px;display:flex;align-items:center;gap:10px}
+.prog-wrap[hidden]{display:none}
+progress{
+  flex:1;
+  height:6px;
+  appearance:none;
+  -webkit-appearance:none;
+  background:var(--surface-2);
+  border:1px solid var(--border);
+  border-radius:2px;
+  overflow:hidden;
+}
+progress::-webkit-progress-bar{background:var(--surface-2)}
+progress::-webkit-progress-value{background:var(--accent)}
+progress::-moz-progress-bar{background:var(--accent)}
+.prog-pct{font-family:var(--font-mono);font-size:0.75rem;color:var(--ink-2);min-width:38px;text-align:right}
+
+.status-bar{
+  margin-top:10px;
+  min-height:18px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  font-family:var(--font-mono);
+  font-size:0.75rem;
+  color:var(--ink-2);
+}
+.status-bar .err{color:var(--ink);text-decoration:underline}
+
+/* Settings */
+.settings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}
+label.field{display:flex;flex-direction:column;gap:5px;font-size:0.78rem;color:var(--ink-2)}
+.field-top{display:flex;justify-content:space-between;align-items:center}
+.field-val{font-family:var(--font-mono);color:var(--ink);font-weight:600}
+input[type="range"]{
+  width:100%;
+  appearance:none;
+  -webkit-appearance:none;
+  height:4px;
+  background:var(--border-strong);
+  border-radius:2px;
+  outline:none;
+  margin:6px 0;
+}
+input[type="range"]::-webkit-slider-thumb{
+  -webkit-appearance:none;
+  width:13px;
+  height:13px;
+  border-radius:2px;
+  background:var(--accent);
+  border:1px solid var(--bg);
+  cursor:pointer;
+}
+input[type="range"]::-moz-range-thumb{
+  width:13px;
+  height:13px;
+  border-radius:2px;
+  background:var(--accent);
+  border:1px solid var(--bg);
+  cursor:pointer;
+}
+.chips-row{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  align-items:center;
+  margin-top:12px;
+  padding-top:12px;
+  border-top:1px solid var(--border);
+}
+.chk{
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  padding:5px 10px;
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  background:var(--surface-2);
+  font-size:0.78rem;
+  color:var(--ink);
+  cursor:pointer;
+  user-select:none;
+}
+.chk input{accent-color:var(--accent);margin:0;cursor:pointer}
+.swatch{width:8px;height:8px;border-radius:1px;display:inline-block}
+
+
+/* Database analytics dashboard */
+.dashboard-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.dashboard-stat{background:var(--surface-2);border:1px solid var(--border);padding:13px;border-radius:var(--radius);min-width:0}
+.dashboard-stat .label{font:500 .68rem var(--font-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+.dashboard-stat .value{font:600 1.55rem var(--font-mono);margin-top:5px;color:var(--ink)}
+.dashboard-bottom{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.dashboard-subtitle{font-size:.82rem;font-weight:600;margin:0 0 10px}
+.mode-row{display:grid;grid-template-columns:58px 1fr 30px;align-items:center;gap:9px;margin:10px 0;font: .75rem var(--font-mono);color:var(--ink-2)}
+.mode-track{height:9px;background:var(--bg-subtle);border:1px solid var(--border);border-radius:2px;overflow:hidden}
+.mode-fill{height:100%;background:var(--accent);min-width:0}
+.class-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.class-summary .kpi{margin:0}
+.dashboard-note{font-size:.75rem;color:var(--ink-3);margin:12px 0 0}
+@media(max-width:900px){.dashboard-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:560px){.dashboard-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-bottom{grid-template-columns:1fr}.class-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* Telemetry Panel */
+.kpi-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.kpi{
+  border:1px solid var(--border);
+  background:var(--surface-2);
+  border-radius:var(--radius);
+  padding:9px 11px;
+}
+.kpi-label{
+  font-family:var(--font-mono);
+  font-size:0.68rem;
+  text-transform:uppercase;
+  letter-spacing:0.06em;
+  color:var(--ink-3);
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
+.kpi-val{margin-top:3px;font-family:var(--font-mono);font-size:1.3rem;font-weight:600;color:var(--ink)}
+
+table{width:100%;border-collapse:collapse;font-size:0.8rem}
+th,td{padding:6px;border-bottom:1px solid var(--border);text-align:right;font-family:var(--font-mono)}
+th:first-child,td:first-child{text-align:left;font-family:var(--font-sans)}
+th{font-size:0.68rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--ink-3);font-weight:500}
+tr:last-child td{border-bottom:0}
+
+.section-label{
+  margin:14px 0 6px;
+  font-family:var(--font-mono);
+  font-size:0.68rem;
+  text-transform:uppercase;
+  letter-spacing:0.08em;
+  color:var(--ink-3);
+}
+#chart{
+  width:100%;
+  height:140px;
+  display:block;
+  border:1px solid var(--border);
+  background:var(--surface-2);
+  border-radius:var(--radius);
+}
+.summary-line{margin:10px 0 0;font-family:var(--font-mono);font-size:0.72rem;color:var(--ink-2)}
+
+.cmp-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cmp-box{
+  border:1px solid var(--border);
+  background:var(--surface-2);
+  border-radius:var(--radius);
+  padding:10px 12px;
+}
+.cmp-box .tag{font-family:var(--font-mono);font-size:0.68rem;color:var(--ink-3);text-transform:uppercase}
+.cmp-box .big{font-family:var(--font-mono);font-size:1.2rem;font-weight:600;margin:4px 0 2px;color:var(--ink)}
+.cmp-box .sub{font-family:var(--font-mono);font-size:0.72rem;color:var(--ink-2)}
+
+/* Flat Footer */
+.app-footer{
+  margin-top:22px;
+  padding-top:14px;
+  border-top:1px solid var(--border);
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  font-family:var(--font-mono);
+  font-size:0.72rem;
+  color:var(--ink-3);
+}
+.footer-brand{display:inline-flex;align-items:center;gap:8px;color:var(--ink-2)}
+.footer-brand svg{width:15px;height:15px;stroke:var(--ink);fill:none;stroke-width:1.6}
+
+@media (prefers-reduced-motion:reduce){
+  .cursor-dot{display:none}
+  .rec-dot{animation:none}
+}
+</style>
+</head>
+<body>
+<canvas id="bg-field" aria-hidden="true"></canvas>
+<div class="cursor-dot" id="cursorDot" aria-hidden="true"></div>
+
+<!-- Opening / Landing Screen -->
+<section class="landing" id="landingView">
+  <div class="landing-nav">
+    <div class="landing-brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32">
+          <path d="M5 10V5h5M22 5h5v5M5 22v5h5M22 27h5v-5"/>
+          <path d="M8.5 18l3.2-5.5h8.6L23.5 18v3.5h-2.2V20H10.7v1.5H8.5V18z"/>
+          <line x1="12" y1="12.5" x2="20" y2="12.5"/>
+          <circle cx="12" cy="17.5" r="1.1" fill="currentColor" stroke="none"/>
+          <circle cx="20" cy="17.5" r="1.1" fill="currentColor" stroke="none"/>
+        </svg>
+      </div>
+      <span>VehicleSense</span>
+      <span class="brand-tag">YOLOv8</span>
+    </div>
+    <div class="topbar-right">
+      <div class="seg" role="group" aria-label="Theme">
+        <button data-th="dark" aria-pressed="true">DARK</button>
+        <button data-th="light" aria-pressed="false">LIGHT</button>
+      </div>
+      <div class="seg" role="group" aria-label="Language">
+        <button data-ln="id" aria-pressed="true">ID</button>
+        <button data-ln="en" aria-pressed="false">EN</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="hero">
+    <div class="hero-eyebrow"><span class="dot"></span><span data-i="heroTag"></span></div>
+    <h1 class="hero-title" id="heroTitle"></h1>
+    <p class="hero-desc" data-i="heroDesc"></p>
+    <div class="hero-actions">
+      <button class="primary mag start-btn" id="startBtn">
+        <span data-i="startDetection"></span>
+        <svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+      </button>
+      <span class="hero-meta" data-i="heroClasses"></span>
+    </div>
+
+    <div class="hero-specs">
+      <div class="spec-cell">
+        <div class="spec-num">01 / UPLOAD</div>
+        <div class="spec-name" data-i="spec1Title"></div>
+        <div class="spec-note" data-i="spec1Desc"></div>
+      </div>
+      <div class="spec-cell">
+        <div class="spec-num">02 / LIVE CAM</div>
+        <div class="spec-name" data-i="spec2Title"></div>
+        <div class="spec-note" data-i="spec2Desc"></div>
+      </div>
+      <div class="spec-cell">
+        <div class="spec-num">03 / ANALYTICS</div>
+        <div class="spec-name" data-i="spec3Title"></div>
+        <div class="spec-note" data-i="spec3Desc"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="app-footer" style="margin-top:0">
+    <span class="footer-brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M5 10V5h5M22 5h5v5M5 22v5h5M22 27h5v-5"/>
+        <path d="M9 18l3-5h8l3 5v3h-2v-1.5H11V21H9v-3z"/>
+      </svg>
+      <span>VehicleSense Spatial Vision</span>
+    </span>
+    <span><span data-i="byLabel"></span> Muhamad Zakky &amp; Tashya Aulia</span>
+  </footer>
+</section>
+
+<div class="shell" id="appShell" hidden>
+  <header class="topbar">
+    <div class="brand clickable-brand" id="backHome" title="Opening">
+      <div class="brand-mark" aria-label="Logo VehicleSense">
+        <svg viewBox="0 0 32 32" role="img" aria-hidden="true">
+          <path d="M5 10V5h5M22 5h5v5M5 22v5h5M22 27h5v-5"/>
+          <path d="M8.5 18l3.2-5.5h8.6L23.5 18v3.5h-2.2V20H10.7v1.5H8.5V18z"/>
+          <line x1="12" y1="12.5" x2="20" y2="12.5"/>
+          <circle cx="12" cy="17.5" r="1.1" fill="currentColor" stroke="none"/>
+          <circle cx="20" cy="17.5" r="1.1" fill="currentColor" stroke="none"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">
+          <h1>VehicleSense</h1>
+          <span class="brand-tag">YOLOv8</span>
+        </div>
+        <p class="brand-sub" data-i="sub"></p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="sys-pill"><span class="pulse-dot" id="sysDot"></span><span id="badge">...</span></span>
+      <div class="seg" role="group" aria-label="Theme">
+        <button data-th="dark" aria-pressed="true">DARK</button>
+        <button data-th="light" aria-pressed="false">LIGHT</button>
+      </div>
+      <div class="seg" role="group" aria-label="Language">
+        <button data-ln="id" aria-pressed="true">ID</button>
+        <button data-ln="en" aria-pressed="false">EN</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <div class="col">
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title" data-i="stageTitle"></h2>
+          <span class="card-badge" id="fileBadge" hidden></span>
+        </div>
+
+        <div class="stage clickable" id="stage">
+          <div class="stage-hud" id="liveHud" hidden>
+            <span class="hud-tag"><span class="rec-dot"></span>LIVE</span>
+            <span class="hud-tag" id="hudFps">0.0 FPS</span>
+          </div>
+          <div class="stage-empty" id="emptyState">
+            <div class="stage-empty-icon">
+              <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            </div>
+            <strong data-i="hTitle"></strong>
+            <span data-i="hDesc"></span>
+          </div>
+          <img id="img" alt="" hidden>
+          <video id="vid" playsinline muted controls hidden></video>
+          <canvas id="ov"></canvas>
+        </div>
+
+        <input type="file" id="file" class="sr-file" accept="image/jpeg,image/png,image/webp,video/*">
+
+        <div class="controls">
+          <button id="browseBtn" class="primary mag" data-i="chooseFile"></button>
+          <button id="cam" class="mag" data-i="startcam"></button>
+          <select id="facing">
+            <option value="environment" data-i="back"></option>
+            <option value="user" data-i="front"></option>
+          </select>
+
+          <button id="rephoto" class="primary mag" hidden data-i="redetect"></button>
+          <button id="go" class="primary mag" hidden data-i="process"></button>
+          <button id="clear" data-i="clear"></button>
+        </div>
+
+        <div class="prog-wrap" id="progWrap" hidden>
+          <progress id="prog" max="1" value="0"></progress>
+          <span class="prog-pct" id="progPct">0%</span>
+        </div>
+
+        <div class="status-bar">
+          <span id="msg" role="status"></span>
+          <span id="latencyBadge"></span>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title" data-i="settings"></h2>
+          <span class="card-badge">BYTETRACK</span>
+        </div>
+        <div class="settings-grid">
+          <label class="field">
+            <span class="field-top"><span data-i="conf"></span><span class="field-val" id="confV">0.35</span></span>
+            <input type="range" id="conf" min="0.05" max="0.95" step="0.05" value="0.35">
+          </label>
+          <label class="field">
+            <span class="field-top"><span>IoU</span><span class="field-val" id="iouV">0.50</span></span>
+            <input type="range" id="iou" min="0.1" max="0.9" step="0.05" value="0.5">
+          </label>
+          <label class="field" id="strideField">
+            <span class="field-top"><span data-i="stride"></span></span>
+            <select id="stride">
+              <option value="1">1 (best)</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+              <option value="5">5 (fast)</option>
+            </select>
+          </label>
+        </div>
+        <div class="chips-row">
+          <span style="font-size:0.78rem;color:var(--ink-2);margin-right:4px" data-i="classes"></span>
+          <label class="chk"><input type="checkbox" class="cls" value="bus" checked><span class="swatch" style="background:var(--bus)"></span><span data-i="bus"></span></label>
+          <label class="chk"><input type="checkbox" class="cls" value="car" checked><span class="swatch" style="background:var(--car)"></span><span data-i="car"></span></label>
+          <label class="chk"><input type="checkbox" class="cls" value="motor" checked><span class="swatch" style="background:var(--motor)"></span><span data-i="motor"></span></label>
+          <label class="chk"><input type="checkbox" id="cmp" checked><span data-i="compare"></span></label>
+        </div>
+      </section>
+    </div>
+
+    <aside class="col" aria-live="polite">
+      <section class="card">
+        <div class="card-head">
+          <h2 class="card-title" data-i="counts"></h2>
+          <span class="card-badge" id="totalNowBadge">0</span>
+        </div>
+
+        <div class="kpi-row">
+          <div class="kpi">
+            <div class="kpi-label"><span class="swatch" style="background:var(--bus)"></span><span data-i="bus"></span></div>
+            <div class="kpi-val" id="kBus">0</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label"><span class="swatch" style="background:var(--car)"></span><span data-i="car"></span></div>
+            <div class="kpi-val" id="kCar">0</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label"><span class="swatch" style="background:var(--motor)"></span><span data-i="motor"></span></div>
+            <div class="kpi-val" id="kMotor">0</div>
+          </div>
+        </div>
+
+        <table>
+          <thead>
+            <tr>
+              <th data-i="cls"></th>
+              <th data-i="now"></th>
+              <th data-i="total"></th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+
+        <div class="section-label" data-i="trend"></div>
+        <canvas id="chart" role="img"></canvas>
+
+        <div class="controls">
+          <button id="csv" disabled data-i="csv"></button>
+          <button id="snap" disabled data-i="snap"></button>
+          <a class="btn primary" id="dl" hidden download data-i="dlvid"></a>
+        </div>
+        <p class="summary-line" id="sum"></p>
+      </section>
+
+      <section class="card" id="cmpCard" hidden>
+        <div class="card-head">
+          <h2 class="card-title" data-i="cmpTitle"></h2>
+          <span class="card-badge">BENCHMARK</span>
+        </div>
+        <div class="cmp-grid">
+          <div class="cmp-box">
+            <div class="tag">YOLOv8</div>
+            <div class="big" id="cY">-</div>
+            <div class="sub" id="cYs">-</div>
+          </div>
+          <div class="cmp-box">
+            <div class="tag">MobileNetV2</div>
+            <div class="big" id="cM">-</div>
+            <div class="sub" id="cMs">-</div>
+          </div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+
+
+  <section class="card" id="analyticsPanel" style="margin:24px auto;max-width:1200px;padding:22px">
+    <div class="card-head"><h2 class="card-title">Dashboard Statistik</h2><button type="button" id="refreshDashboard">Perbarui statistik</button></div>
+    <div class="dashboard-grid">
+      <div class="dashboard-stat"><div class="label">Total kendaraan</div><div class="value" id="statTotal">0</div></div>
+      <div class="dashboard-stat"><div class="label">Sesi deteksi</div><div class="value" id="statSessions">0</div></div>
+      <div class="dashboard-stat"><div class="label">Bus</div><div class="value" id="statBus">0</div></div>
+      <div class="dashboard-stat"><div class="label">Mobil</div><div class="value" id="statCar">0</div></div>
+      <div class="dashboard-stat"><div class="label">Motor</div><div class="value" id="statMotor">0</div></div>
+    </div>
+    <div class="dashboard-bottom">
+      <div><h3 class="dashboard-subtitle">Sesi berdasarkan mode</h3><div id="modeStats"><p class="dashboard-note">Memuat statistik...</p></div></div>
+      <div><h3 class="dashboard-subtitle">Ringkasan kelas kendaraan</h3><div class="class-summary">
+        <div class="kpi"><div class="kpi-label"><span class="swatch" style="background:var(--bus)"></span>Bus</div><div class="kpi-val" id="classBus">0</div></div>
+        <div class="kpi"><div class="kpi-label"><span class="swatch" style="background:var(--car)"></span>Mobil</div><div class="kpi-val" id="classCar">0</div></div>
+        <div class="kpi"><div class="kpi-label"><span class="swatch" style="background:var(--motor)"></span>Motor</div><div class="kpi-val" id="classMotor">0</div></div>
+      </div><p class="dashboard-note" id="dashboardUpdated">Statistik dihitung dari riwayat yang tersimpan di database.</p></div>
+    </div>
+  </section>
+
+  <section class="card" id="dbPanel" style="margin:24px auto;max-width:1200px;padding:22px">
+    <div class="card-head"><h2 class="card-title">Database VehicleSense</h2><span class="card-badge">MYSQL • LARAGON</span></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px">
+      <div><h3>Manajemen Kendaraan</h3>
+        <form id="vehicleForm" style="display:grid;gap:9px">
+          <input id="vehicleId" type="hidden"><select id="vehicleType" required><option value="bus">Bus</option><option value="car">Mobil</option><option value="motor">Motor</option></select>
+          <input id="vehicleName" placeholder="Nama kendaraan" required maxlength="100">
+          <textarea id="vehicleDescription" placeholder="Deskripsi (opsional)" rows="2"></textarea>
+          <div style="display:flex;gap:8px"><button type="submit" id="vehicleSave">Simpan kendaraan</button><button type="button" id="vehicleCancel">Batal</button></div>
+        </form>
+        <div id="vehicleList" style="overflow:auto;margin-top:12px">Memuat data kendaraan...</div>
+      </div>
+      <div><h3>Riwayat Deteksi</h3><button type="button" id="refreshHistory">Muat ulang riwayat</button>
+        <div id="historyList" style="overflow:auto;margin-top:12px">Memuat riwayat...</div>
+      </div>
+    </div><p id="dbMessage" role="status" style="margin-top:12px"></p>
+  </section>
+
+  <div id="historyDetailModal" hidden style="position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.72);padding:20px;align-items:center;justify-content:center">
+    <section class="card" role="dialog" aria-modal="true" aria-labelledby="historyDetailTitle" style="width:min(560px,100%);max-height:85vh;overflow:auto;padding:24px;box-shadow:0 20px 70px rgba(0,0,0,.45)">
+      <div class="card-head"><h2 id="historyDetailTitle" class="card-title">Detail Riwayat Deteksi</h2><button type="button" id="closeHistoryDetail">Tutup</button></div>
+      <div id="historyDetailContent"></div>
+    </section>
+  </div>
+
+  <footer class="app-footer">
+    <span class="footer-brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M5 10V5h5M22 5h5v5M5 22v5h5M22 27h5v-5"/>
+        <path d="M9 18l3-5h8l3 5v3h-2v-1.5H11V21H9v-3z"/>
+      </svg>
+      <span>VehicleSense Spatial Vision</span>
+    </span>
+    <span><span data-i="byLabel"></span> Muhamad Zakky &amp; Tashya Aulia</span>
+  </footer>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const CL = ["bus", "car", "motor"];
+
+// PHP CRUD API served by Laragon. Flask remains responsible for inference only.
+const PHP_API = "http://localhost/vehiclesense/api";
+let liveTotals = { bus: 0, car: 0, motor: 0 }, liveStartedAt = 0, liveProcessingMs = 0, liveSaved = false;
+const vehicleEndpoint = PHP_API + "/vehicles/";
+const historyEndpoint = PHP_API + "/history/";
+async function phpRequest(url, method="GET", data=null) {
+  const options = { method, headers: {} };
+  if (data !== null) { options.headers["Content-Type"] = "application/json"; options.body = JSON.stringify(data); }
+  const response = await fetch(url, options);
+  const result = await response.json();
+  if (!response.ok || result.success === false) throw new Error(result.message || result.error || `HTTP ${response.status}`);
+  return result;
+}
+function showDbMessage(message, error=false) {
+  const el = $("dbMessage"); if (el) { el.textContent = message; el.style.color = error ? "#dc5656" : "#269b69"; }
+}
+function escHtml(value) { return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+async function saveDetection(type, source, ms, counts) {
+  const clean = Object.fromEntries(CL.map(k => [k, Math.max(0, Math.floor(Number(counts?.[k]) || 0))]));
+  return phpRequest(historyEndpoint + "create.php", "POST", {
+    detection_type: type, source_name: source || (type === "live" ? "Live Camera" : "-"),
+    processing_time_ms: Math.max(0, Math.round(Number(ms) || 0)), counts: clean
+  });
+}
+async function loadVehicles() {
+  try {
+    const data = await phpRequest(vehicleEndpoint + "read.php");
+    const rows = data.data || data.vehicles || data.records || [];
+    $("vehicleList").innerHTML = rows.length ? `<table><thead><tr><th>Jenis</th><th>Nama</th><th>Aksi</th></tr></thead><tbody>${rows.map(v => `<tr><td>${escHtml(v.vehicle_type)}</td><td>${escHtml(v.vehicle_name)}</td><td><button type="button" onclick="editVehicle(${Number(v.id)},'${escHtml(v.vehicle_type)}','${escHtml(v.vehicle_name).replace(/'/g,"&#39;")}','${escHtml(v.description || '').replace(/'/g,"&#39;")}')">Edit</button> <button type="button" onclick="removeVehicle(${Number(v.id)})">Hapus</button></td></tr>`).join("")}</tbody></table>` : "Belum ada data kendaraan.";
+  } catch(e) { $("vehicleList").textContent = "Gagal memuat kendaraan: " + e.message; }
+}
+window.editVehicle = (id,type,name,description) => { $("vehicleId").value=id; $("vehicleType").value=type; $("vehicleName").value=name; $("vehicleDescription").value=description; $("vehicleSave").textContent="Perbarui kendaraan"; };
+window.removeVehicle = async id => { if (!confirm("Hapus data kendaraan ini?")) return; try { await phpRequest(vehicleEndpoint+"delete.php","DELETE",{id}); showDbMessage("Data kendaraan berhasil dihapus."); loadVehicles(); } catch(e) { showDbMessage(e.message,true); } };
+function renderDashboard(rows) {
+  const totals = { bus: 0, car: 0, motor: 0 };
+  const modes = { image: 0, video: 0, live: 0 };
+  rows.forEach(h => {
+    const counts = h.counts || h;
+    CL.forEach(k => { totals[k] += Math.max(0, Number(counts[k]) || 0); });
+    const mode = String(h.detection_type || '').toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(modes, mode)) modes[mode]++;
+  });
+  const total = totals.bus + totals.car + totals.motor;
+  $('statTotal').textContent = total.toLocaleString('id-ID');
+  $('statSessions').textContent = rows.length.toLocaleString('id-ID');
+  $('statBus').textContent = totals.bus.toLocaleString('id-ID');
+  $('statCar').textContent = totals.car.toLocaleString('id-ID');
+  $('statMotor').textContent = totals.motor.toLocaleString('id-ID');
+  $('classBus').textContent = totals.bus.toLocaleString('id-ID');
+  $('classCar').textContent = totals.car.toLocaleString('id-ID');
+  $('classMotor').textContent = totals.motor.toLocaleString('id-ID');
+  const maxMode = Math.max(1, ...Object.values(modes));
+  $('modeStats').innerHTML = Object.entries(modes).map(([name,count]) => `<div class="mode-row"><span>${name.toUpperCase()}</span><div class="mode-track"><div class="mode-fill" style="width:${count/maxMode*100}%"></div></div><strong>${count}</strong></div>`).join('');
+  $('dashboardUpdated').textContent = `Diperbarui: ${new Date().toLocaleString('id-ID')} · Berdasarkan ${rows.length} sesi tersimpan.`;
+}
+function historyCounts(h) {
+  const c = h.counts || h;
+  return Object.fromEntries(CL.map(k => [k, Math.max(0, Number(c[k]) || 0)]));
+}
+function showHistoryDetail(id) {
+  const h = window.vehicleHistoryRows?.find(row => Number(row.id) === Number(id));
+  if (!h) return;
+  const c = historyCounts(h);
+  const total = Number(h.total_vehicles ?? (c.bus + c.car + c.motor));
+  const processing = h.processing_time_ms == null ? 'Tidak tersedia' : `${Number(h.processing_time_ms).toLocaleString('id-ID')} ms`;
+  $('historyDetailContent').innerHTML = `
+    <dl style="display:grid;grid-template-columns: minmax(125px, .8fr) 1.2fr;gap:12px;margin:18px 0">
+      <dt>Kode sesi</dt><dd style="margin:0;overflow-wrap:anywhere"><strong>${escHtml(h.session_code)}</strong></dd>
+      <dt>Mode deteksi</dt><dd style="margin:0">${escHtml(String(h.detection_type || '-').toUpperCase())}</dd>
+      <dt>Tanggal &amp; waktu</dt><dd style="margin:0">${escHtml(h.created_at || '-')}</dd>
+      <dt>Waktu pemrosesan</dt><dd style="margin:0">${processing}</dd>
+    </dl>
+    <h3 style="margin:18px 0 10px">Hasil deteksi kendaraan</h3>
+    <table style="width:100%"><thead><tr><th>Kelas</th><th>Jumlah</th></tr></thead><tbody>
+      <tr><td>Bus</td><td>${c.bus}</td></tr><tr><td>Mobil</td><td>${c.car}</td></tr><tr><td>Motor</td><td>${c.motor}</td></tr>
+      <tr><th>Total kendaraan</th><th>${total}</th></tr>
+    </tbody></table>`;
+  $('historyDetailModal').hidden = false;
+  $('historyDetailModal').style.display = 'flex';
+}
+async function loadHistory() {
+  try {
+    const data = await phpRequest(historyEndpoint + "read.php");
+    const rows = data.data || data.history || data.records || [];
+    window.vehicleHistoryRows = rows;
+    renderDashboard(rows);
+    $("historyList").innerHTML = rows.length ? `<table><thead><tr><th>Kode</th><th>Mode</th><th>Waktu</th><th>Bus</th><th>Mobil</th><th>Motor</th><th>Aksi</th></tr></thead><tbody>${rows.map(h => `<tr><td>${escHtml(h.session_code)}</td><td>${escHtml(h.detection_type)}</td><td>${escHtml(h.created_at)}</td><td>${historyCounts(h).bus}</td><td>${historyCounts(h).car}</td><td>${historyCounts(h).motor}</td><td><button type="button" onclick="showHistoryDetail(${Number(h.id)})">Detail</button> <button type="button" onclick="deleteHistory(${Number(h.id)})">Hapus</button></td></tr>`).join("")}</tbody></table>` : "Belum ada riwayat deteksi.";
+  } catch(e) { $("historyList").textContent = "Gagal memuat riwayat: " + e.message; }
+}
+window.showHistoryDetail = showHistoryDetail;
+$('closeHistoryDetail').onclick = () => { $('historyDetailModal').hidden = true; $('historyDetailModal').style.display = 'none'; };
+$('historyDetailModal').addEventListener('click', e => { if (e.target === $('historyDetailModal')) $('closeHistoryDetail').click(); });
+window.deleteHistory = async id => { if (!confirm("Hapus riwayat deteksi ini?")) return; try { await phpRequest(historyEndpoint+"delete.php","DELETE",{id}); showDbMessage("Riwayat berhasil dihapus."); loadHistory(); } catch(e) { showDbMessage(e.message,true); } };
+$("vehicleForm").addEventListener("submit", async e => { e.preventDefault(); const id=$("vehicleId").value; const data={vehicle_type:$("vehicleType").value,vehicle_name:$("vehicleName").value.trim(),description:$("vehicleDescription").value.trim()}; try { await phpRequest(vehicleEndpoint+(id?"update.php":"create.php"),id?"PUT":"POST",id?{id:Number(id),...data}:data); $("vehicleForm").reset(); $("vehicleId").value=""; $("vehicleSave").textContent="Simpan kendaraan"; showDbMessage("Data kendaraan berhasil disimpan."); loadVehicles(); } catch(err) { showDbMessage(err.message,true); } });
+$("vehicleCancel").onclick=()=>{ $("vehicleForm").reset(); $("vehicleId").value=""; $("vehicleSave").textContent="Simpan kendaraan"; };
+$("refreshHistory").onclick=loadHistory;
+$("refreshDashboard").onclick=loadHistory;
+loadVehicles(); loadHistory();
+
+const T = {
+  id: {
+    byLabel: "Oleh:",
+    sub: "Deteksi dan penghitungan kendaraan berbasis visi komputer.",
+    heroTag: "YOLOv8 • Visi Lalu Lintas Spasial",
+    heroTitleHtml: "Deteksi &amp; Hitung Kendaraan <em>Secara Real-Time.</em>",
+    heroDesc: "Sistem pengenalan bus, mobil, dan motor dari foto, rekaman video, maupun kamera langsung dengan pelacakan ByteTrack.",
+    startDetection: "Start Detection",
+    heroClasses: "Bus • Mobil • Motor",
+    spec1Title: "Upload Foto & Video",
+    spec1Desc: "Deteksi gambar instan & analisis video beranotasi.",
+    spec2Title: "Kamera Live",
+    spec2Desc: "Deteksi langsung dengan latensi rendah via webcam.",
+    spec3Title: "Pelacakan & CSV",
+    spec3Desc: "Hitung total kendaraan unik serta ekspor data.",
+    stageTitle: "Deteksi Kendaraan — Upload & Live Cam",
+    chooseFile: "Pilih File",
+    redetect: "Deteksi Ulang",
+    process: "Proses Video",
+    startcam: "Buka Kamera",
+    stopcam: "Tutup Kamera",
+    back: "Kamera Belakang",
+    front: "Kamera Depan",
+    clear: "Reset",
+    settings: "Pengaturan",
+    conf: "Confidence",
+    stride: "Frame Skip",
+    classes: "Kelas:",
+    bus: "Bus",
+    car: "Mobil",
+    motor: "Motor",
+    compare: "Bandingkan MobileNetV2",
+    counts: "Hasil Deteksi",
+    cls: "Kelas",
+    now: "Kini",
+    total: "Total",
+    trend: "Kendaraan / Detik",
+    csv: "Ekspor CSV",
+    snap: "Simpan Gambar",
+    dlvid: "Unduh Video",
+    cmpTitle: "Perbandingan Model",
+    hTitle: "Upload file atau buka kamera live",
+    hDesc: "Seret foto (JPG, PNG, WEBP) atau video (MP4, MOV, WEBM) ke sini, klik Pilih File, atau tekan Buka Kamera.",
+    busy: "Memproses...",
+    uploading: "Mengunggah video...",
+    done: "Selesai.",
+    none: "Tidak ada kendaraan terdeteksi.",
+    camErr: "Kamera tidak dapat dibuka. Izinkan akses kamera dan gunakan localhost atau HTTPS.",
+    bigFile: "Ukuran file melebihi 200 MB.",
+    badFile: "Format tidak didukung. Pilih file foto atau video.",
+    noCls: "Pilih minimal satu kelas.",
+    coco: "COCO weights",
+    sumv: r => `Durasi ${r.duration}s • Puncak ${r.peak} kendaraan • Avg ${(r.avg_conf * 100).toFixed(0)}% • ${r.fps} FPS`
+  },
+  en: {
+    byLabel: "By:",
+    sub: "Computer-vision vehicle detection and counting.",
+    heroTag: "YOLOv8 • Spatial Traffic Vision",
+    heroTitleHtml: "Detect &amp; Count Vehicles <em>in Real-Time.</em>",
+    heroDesc: "Computer-vision recognition for buses, cars, and motorcycles from photos, videos, and live cameras with ByteTrack tracking.",
+    startDetection: "Start Detection",
+    heroClasses: "Bus • Car • Motorcycle",
+    spec1Title: "Photo & Video Upload",
+    spec1Desc: "Instant image detection & annotated video analysis.",
+    spec2Title: "Live Camera",
+    spec2Desc: "Low-latency real-time detection via webcam.",
+    spec3Title: "Tracking & CSV",
+    spec3Desc: "Unique vehicle totals and structured CSV export.",
+    stageTitle: "Vehicle Detection — Upload & Live Cam",
+    chooseFile: "Choose File",
+    redetect: "Re-detect",
+    process: "Process Video",
+    startcam: "Open Camera",
+    stopcam: "Close Camera",
+    back: "Back Camera",
+    front: "Front Camera",
+    clear: "Reset",
+    settings: "Settings",
+    conf: "Confidence",
+    stride: "Frame Skip",
+    classes: "Classes:",
+    bus: "Bus",
+    car: "Car",
+    motor: "Motorcycle",
+    compare: "Compare MobileNetV2",
+    counts: "Detection Counts",
+    cls: "Class",
+    now: "Now",
+    total: "Total",
+    trend: "Vehicles / Second",
+    csv: "Export CSV",
+    snap: "Save Snapshot",
+    dlvid: "Download Video",
+    cmpTitle: "Model Comparison",
+    hTitle: "Upload a file or open live camera",
+    hDesc: "Drop a photo (JPG, PNG, WEBP) or video (MP4, MOV, WEBM) here, click Choose File, or press Open Camera.",
+    busy: "Processing...",
+    uploading: "Uploading video...",
+    done: "Done.",
+    none: "No vehicles detected.",
+    camErr: "Camera unavailable. Allow camera access and use localhost or HTTPS.",
+    bigFile: "File exceeds 200 MB limit.",
+    badFile: "Unsupported format. Choose a photo or video file.",
+    noCls: "Select at least one class.",
+    coco: "COCO weights",
+    sumv: r => `Duration ${r.duration}s • Peak ${r.peak} vehicles • Avg ${(r.avg_conf * 100).toFixed(0)}% • ${r.fps} FPS`
+  }
+};
+
+let lang = localStorage.getItem("vs-lang") || "id";
+let theme = localStorage.getItem("vs-theme") || "dark";
+let mediaKind = null; // null | "photo" | "video" | "live"
+let currentFile = null;
+let stream = null, live = false;
+let sid = Math.random().toString(36).slice(2);
+let series = [], lastSec = -1, last = null, jobUrl = null, health = {};
+
+const t = k => T[lang][k] || k;
+function classColors() {
+  const s = getComputedStyle(document.documentElement);
+  return {
+    bus: s.getPropertyValue("--bus").trim() || "#ffffff",
+    car: s.getPropertyValue("--car").trim() || "#a1a1aa",
+    motor: s.getPropertyValue("--motor").trim() || "#6b6b76"
+  };
+}
+
+/* 1. Dynamic Antigravity-Style Cursor Tracking */
+(function initCursorDynamics() {
+  const canvas = $("bg-field");
+  const ctx = canvas.getContext("2d");
+  const dot = $("cursorDot");
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const finePointer = window.matchMedia("(pointer: fine) and (hover: hover)").matches;
+
+  let W = 0, H = 0, dpr = 1, points = [];
+  const mouse = { x: -9999, y: -9999, tx: -9999, ty: -9999, vx: 0, vy: 0, active: false };
+
+  function buildGrid() {
+    points = [];
+    const spacing = W < 700 ? 44 : 38;
+    const cols = Math.ceil(W / spacing) + 1;
+    const rows = Math.ceil(H / spacing) + 1;
+    const oxOffset = (W - (cols - 1) * spacing) / 2;
+    const oyOffset = (H - (rows - 1) * spacing) / 2;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const ox = oxOffset + c * spacing, oy = oyOffset + r * spacing;
+        points.push({ ox, oy, x: ox, y: oy, vx: 0, vy: 0, phase: r * 0.45 + c * 0.31 });
+      }
+    }
+  }
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    buildGrid();
+  }
+  resize();
+  window.addEventListener("resize", resize);
+
+  if (finePointer && !reduced) {
+    window.addEventListener("pointermove", e => {
+      mouse.vx = e.clientX - mouse.tx;
+      mouse.vy = e.clientY - mouse.ty;
+      mouse.tx = e.clientX;
+      mouse.ty = e.clientY;
+      if (!mouse.active) {
+        mouse.x = e.clientX;
+        mouse.y = e.clientY;
+        mouse.active = true;
+        dot.classList.add("active");
+      }
+
+      document.querySelectorAll(".card").forEach(card => {
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty("--mx", (e.clientX - rect.left) + "px");
+        card.style.setProperty("--my", (e.clientY - rect.top) + "px");
+      });
+    }, { passive: true });
+
+    window.addEventListener("pointerleave", () => {
+      mouse.active = false;
+      mouse.tx = -9999; mouse.ty = -9999;
+      dot.classList.remove("active");
+    });
+
+    document.querySelectorAll(".mag").forEach(btn => {
+      btn.addEventListener("pointermove", e => {
+        if (btn.disabled) return;
+        const r = btn.getBoundingClientRect();
+        const dx = (e.clientX - (r.left + r.width / 2)) * 0.12;
+        const dy = (e.clientY - (r.top + r.height / 2)) * 0.16;
+        btn.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+      });
+      btn.addEventListener("pointerleave", () => { btn.style.transform = ""; });
+    });
+  }
+
+  let tick = 0;
+  function frame() {
+    tick += 0.015;
+    ctx.clearRect(0, 0, W, H);
+    const isLight = document.documentElement.getAttribute("data-theme") === "light";
+    const rgb = isLight ? "107, 90, 78" : "217, 199, 182";
+    const activeRgb = isLight ? "63, 56, 50" : "219, 185, 71";
+
+    if (mouse.active) {
+      mouse.x += (mouse.tx - mouse.x) * 0.25;
+      mouse.y += (mouse.ty - mouse.y) * 0.25;
+      mouse.vx *= 0.85; mouse.vy *= 0.85;
+      if (finePointer && !reduced) {
+        dot.style.transform = `translate3d(${mouse.tx}px, ${mouse.ty}px, 0)`;
+      }
+    }
+
+    const radius = 165;
+    const activePts = [];
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      const driftX = reduced ? 0 : Math.sin(tick + p.phase) * 1.4;
+      const driftY = reduced ? 0 : Math.cos(tick * 0.9 + p.phase) * 1.4;
+      const dx = p.x - mouse.x, dy = p.y - mouse.y;
+      const dist = Math.hypot(dx, dy);
+      let influence = 0;
+
+      if (mouse.active && dist < radius && !reduced) {
+        influence = 1 - dist / radius;
+        const force = influence * influence;
+        const angle = Math.atan2(dy, dx);
+        p.vx += Math.cos(angle) * force * 2.1 + mouse.vx * force * 0.05;
+        p.vy += Math.sin(angle) * force * 2.1 + mouse.vy * force * 0.05;
+        if (influence > 0.22) activePts.push({ p, influence });
+      }
+
+      p.vx += (p.ox + driftX - p.x) * 0.08;
+      p.vy += (p.oy + driftY - p.y) * 0.08;
+      p.vx *= 0.82; p.vy *= 0.82;
+      p.x += p.vx; p.y += p.vy;
+
+      const alpha = (isLight ? 0.14 : 0.13) + influence * (isLight ? 0.38 : 0.48);
+      const size = 1.15 + influence * 1.65;
+      ctx.fillStyle = `rgba(${influence > 0.25 ? activeRgb : rgb}, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (activePts.length > 1 && !reduced) {
+      ctx.lineWidth = 0.75;
+      for (let i = 0; i < activePts.length; i++) {
+        const a = activePts[i];
+        for (let j = i + 1; j < activePts.length; j++) {
+          const b = activePts[j];
+          const d = Math.hypot(a.p.x - b.p.x, a.p.y - b.p.y);
+          if (d < 56) {
+            const lineAlpha = Math.min(a.influence, b.influence) * (1 - d / 56) * (isLight ? 0.24 : 0.30);
+            ctx.strokeStyle = `rgba(${activeRgb}, ${lineAlpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.moveTo(a.p.x, a.p.y);
+            ctx.lineTo(b.p.x, b.p.y);
+            ctx.stroke();
+          }
+        }
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+
+/* 2. Theme, Language & Opening Navigation */
+function applyTheme(th) {
+  theme = th;
+  document.documentElement.setAttribute("data-theme", th);
+  try { localStorage.setItem("vs-theme", th); } catch (e) {}
+  document.querySelectorAll("[data-th]").forEach(b => b.setAttribute("aria-pressed", b.dataset.th === th));
+  drawBoxes();
+  drawChart();
+}
+document.querySelectorAll("[data-th]").forEach(b => b.onclick = () => applyTheme(b.dataset.th));
+
+function badge() {
+  if (!health.device) { $("badge").textContent = "..."; return; }
+  $("sysDot").classList.add("ready");
+  const dev = health.device === "cpu" ? "CPU" : "GPU";
+  const w = health.finetuned ? "FINE-TUNED" : t("coco");
+  $("badge").textContent = `${dev} • ${w}`;
+}
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i]").forEach(e => e.textContent = t(e.dataset.i));
+  $("heroTitle").innerHTML = t("heroTitleHtml");
+  document.querySelectorAll("[data-ln]").forEach(b => b.setAttribute("aria-pressed", b.dataset.ln === lang));
+  $("cam").textContent = t(stream ? "stopcam" : "startcam");
+  badge();
+  if (last) render(last);
+}
+function setLang(l) {
+  lang = l;
+  try { localStorage.setItem("vs-lang", l); } catch (e) {}
+  applyLang();
+}
+document.querySelectorAll("[data-ln]").forEach(b => b.onclick = () => setLang(b.dataset.ln));
+
+function enterDetection() {
+  const land = $("landingView"), app = $("appShell");
+  land.classList.add("leaving");
+  setTimeout(() => {
+    land.hidden = true;
+    land.classList.remove("leaving");
+    app.hidden = false;
+    app.classList.add("entering");
+    sizeOv();
+    drawChart();
+  }, 240);
+}
+function backToOpening() {
+  resetWorkspace();
+  $("appShell").hidden = true;
+  $("appShell").classList.remove("entering");
+  $("landingView").hidden = false;
+}
+$("startBtn").onclick = enterDetection;
+$("backHome").onclick = backToOpening;
+
+fetch("/api/health").then(r => r.json()).then(h => {
+  health = h;
+  badge();
+  if (!h.compare) {
+    $("cmp").checked = false;
+    $("cmp").parentElement.hidden = true;
+  }
+}).catch(() => {});
+
+/* 3. Helpers & Overlay */
+function say(m, c, lat) {
+  $("msg").textContent = m || "";
+  $("msg").className = c || "";
+  $("latencyBadge").textContent = lat || "";
+}
+const classes = () => [...document.querySelectorAll(".cls:checked")].map(c => c.value);
+function fd() {
+  const f = new FormData();
+  f.append("conf", $("conf").value);
+  f.append("iou", $("iou").value);
+  f.append("classes", classes().join(","));
+  return f;
+}
+$("conf").oninput = e => $("confV").textContent = (+e.target.value).toFixed(2);
+$("iou").oninput = e => $("iouV").textContent = (+e.target.value).toFixed(2);
+
+function fitStage(w, h) {
+  if (w && h) $("stage").style.aspectRatio = w + "/" + h;
+  sizeOv();
+}
+function sizeOv() {
+  const o = $("ov"), s = $("stage");
+  o.width = s.clientWidth;
+  o.height = s.clientHeight;
+  drawBoxes(window._lastBoxes || null);
+}
+window.addEventListener("resize", sizeOv);
+new ResizeObserver(sizeOv).observe($("stage"));
+
+function drawBoxes(boxes) {
+  if (boxes !== undefined) window._lastBoxes = boxes;
+  const o = $("ov"), g = o.getContext("2d");
+  if (!o.width || !o.height) return;
+  g.clearRect(0, 0, o.width, o.height);
+  const cols = classColors();
+
+  (window._lastBoxes || []).forEach(d => {
+    const [x1, y1, x2, y2] = d.box;
+    const c = cols[d.cls] || "#ffffff";
+    const px = x1 * o.width, py = y1 * o.height;
+    const pw = (x2 - x1) * o.width, ph = (y2 - y1) * o.height;
+    g.strokeStyle = c;
+    g.lineWidth = 1.75;
+    g.strokeRect(px, py, pw, ph);
+
+    const tk = Math.min(10, pw * 0.25, ph * 0.25);
+    g.lineWidth = 2.5;
+    g.beginPath();
+    g.moveTo(px, py + tk); g.lineTo(px, py); g.lineTo(px + tk, py);
+    g.moveTo(px + pw - tk, py); g.lineTo(px + pw, py); g.lineTo(px + pw, py + tk);
+    g.moveTo(px, py + ph - tk); g.lineTo(px, py + ph); g.lineTo(px + tk, py + ph);
+    g.moveTo(px + pw - tk, py + ph); g.lineTo(px + pw, py + ph); g.lineTo(px + pw, py + ph - tk);
+    g.stroke();
+
+    const label = d.cls.toUpperCase() + (d.id != null ? ` #${d.id}` : "") + ` ${(d.conf * 100).toFixed(0)}%`;
+    g.font = "600 11px 'JetBrains Mono', monospace";
+    const tw = g.measureText(label).width + 10;
+    const ly = py > 18 ? py - 18 : py;
+    g.fillStyle = "rgba(63,56,50,0.9)";
+    g.fillRect(px, ly, tw, 18);
+    g.strokeStyle = c;
+    g.lineWidth = 1;
+    g.strokeRect(px, ly, tw, 18);
+    g.fillStyle = "#f3ede6";
+    g.fillText(label, px + 5, ly + 12.5);
+  });
+}
+
+function resetResults() {
+  last = null; series = []; lastSec = -1; jobUrl = null;
+  window._lastBoxes = null;
+  render({ current: {}, total: {} });
+  $("sum").textContent = "";
+  $("cmpCard").hidden = true;
+  $("dl").hidden = true;
+  $("csv").disabled = true;
+  $("snap").disabled = true;
+  drawChart();
+  drawBoxes(null);
+}
+
+/* 4. Unified Workspace (Upload Photo/Video & Live Cam) */
+function resetWorkspace() {
+  stopCam();
+  mediaKind = null;
+  currentFile = null;
+  $("stage").classList.remove("has-media");
+  $("stage").classList.add("clickable");
+  $("file").value = "";
+  $("fileBadge").hidden = true;
+  $("fileBadge").textContent = "";
+  resetResults();
+  say("");
+
+  $("rephoto").hidden = true;
+  $("go").hidden = true;
+  $("go").disabled = true;
+  $("cam").classList.remove("on");
+
+  $("img").hidden = true;
+  $("vid").hidden = true;
+  $("vid").src = "";
+  $("vid").controls = true;
+  $("liveHud").hidden = true;
+  $("emptyState").hidden = false;
+  $("progWrap").hidden = true;
+  $("stage").style.aspectRatio = "16/10";
+
+  sizeOv();
+  applyLang();
+}
+
+$("clear").onclick = resetWorkspace;
+$("browseBtn").onclick = () => $("file").click();
+$("stage").onclick = e => {
+  if (!mediaKind && e.target.id !== "ov") {
+    $("file").click();
+  }
+};
+
+function render(r) {
+  last = r;
+  const c = r.current || {}, tt = r.total || c;
+  const cols = classColors();
+  $("kBus").textContent = c.bus ?? 0;
+  $("kCar").textContent = c.car ?? 0;
+  $("kMotor").textContent = c.motor ?? 0;
+  $("totalNowBadge").textContent = (c.bus || 0) + (c.car || 0) + (c.motor || 0);
+  $("tbody").innerHTML = CL.map(k =>
+    `<tr><td><span class="swatch" style="background:${cols[k]};margin-right:7px"></span>${t(k)}</td><td>${c[k] ?? 0}</td><td>${tt[k] ?? 0}</td></tr>`
+  ).join("");
+}
+
+function drawChart() {
+  const c = $("chart"), g = c.getContext("2d");
+  const W = c.width = c.clientWidth * 2, H = c.height = 250;
+  g.clearRect(0, 0, W, H);
+  const s = getComputedStyle(document.documentElement);
+  const borderCol = s.getPropertyValue("--border-strong").trim() || "#3b3b45";
+  const muteCol = s.getPropertyValue("--ink-3").trim() || "#686873";
+  const cols = classColors();
+
+  g.strokeStyle = borderCol;
+  g.lineWidth = 1;
+  [0.25, 0.5, 0.75, 1].forEach(p => {
+    const y = 16 + (H - 42) * p;
+    g.beginPath(); g.moveTo(34, y); g.lineTo(W - 10, y); g.stroke();
+  });
+
+  if (series.length < 2) return;
+  const mx = Math.max(1, ...series.map(pt => Math.max(...CL.map(k => pt[k]))));
+  const n = series.length - 1;
+  g.fillStyle = muteCol;
+  g.font = "20px 'JetBrains Mono', monospace";
+  g.fillText(mx, 8, 24);
+  g.fillText(series[n].t + "s", W - 54, H - 6);
+
+  const dashMap = { bus: [], car: [10, 5], motor: [4, 4] };
+  CL.forEach(k => {
+    g.save();
+    g.strokeStyle = cols[k];
+    g.lineWidth = k === "bus" ? 3 : 2.2;
+    g.setLineDash(dashMap[k]);
+    g.beginPath();
+    series.forEach((pt, i) => {
+      const x = 34 + i / n * (W - 48);
+      const y = H - 26 - pt[k] / mx * (H - 42);
+      i ? g.lineTo(x, y) : g.moveTo(x, y);
+    });
+    g.stroke();
+    g.restore();
+  });
+}
+
+/* 5. Upload (Photo & Video) */
+function detectFileType(file) {
+  if (file.type.startsWith("image/")) return "photo";
+  if (file.type.startsWith("video/")) return "video";
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  if (["jpg", "jpeg", "png", "webp", "bmp"].includes(ext)) return "photo";
+  if (["mp4", "mov", "avi", "mkv", "webm", "m4v"].includes(ext)) return "video";
+  return null;
+}
+
+function handleUploadFile(f) {
+  if (!f) return;
+  if (f.size > 2e8) return say(t("bigFile"), "err");
+  const kind = detectFileType(f);
+  if (!kind) return say(t("badFile"), "err");
+
+  stopCam();
+  currentFile = f;
+  mediaKind = kind;
+  $("stage").classList.remove("clickable");
+  $("stage").classList.add("has-media");
+  $("cam").classList.remove("on");
+  resetResults();
+
+  $("fileBadge").textContent = `${kind === "photo" ? "FOTO" : "VIDEO"} • ${f.name}`;
+  $("fileBadge").hidden = false;
+  $("emptyState").hidden = true;
+
+  if (kind === "photo") {
+    $("vid").hidden = true;
+    $("go").hidden = true;
+    $("rephoto").hidden = false;
+    runPhoto(f);
+  } else {
+    $("img").hidden = true;
+    $("rephoto").hidden = true;
+    $("go").hidden = false;
+    $("go").disabled = false;
+    const v = $("vid");
+    v.src = URL.createObjectURL(f);
+    v.controls = true;
+    v.hidden = false;
+    v.onloadedmetadata = () => fitStage(v.videoWidth, v.videoHeight);
+    say("");
+  }
+}
+
+$("file").onchange = e => handleUploadFile(e.target.files[0]);
+$("stage").addEventListener("dragover", e => {
+  e.preventDefault();
+  $("stage").classList.add("drag");
+});
+$("stage").addEventListener("dragleave", () => $("stage").classList.remove("drag"));
+$("stage").addEventListener("drop", e => {
+  e.preventDefault();
+  $("stage").classList.remove("drag");
+  const f = e.dataTransfer.files[0];
+  if (f) handleUploadFile(f);
+});
+
+async function runPhoto(f) {
+  if (!classes().length) return say(t("noCls"), "err");
+  const im = $("img");
+  im.src = URL.createObjectURL(f);
+  im.hidden = false;
+  im.onload = () => fitStage(im.naturalWidth, im.naturalHeight);
+  say(t("busy"));
+  const b = fd();
+  b.append("image", f);
+  b.append("compare", $("cmp").checked ? "1" : "0");
+  try {
+    const r = await fetch("/api/image", { method: "POST", body: b });
+    const j = await r.json();
+    if (!r.ok) throw Error(j.error);
+    im.src = j.image;
+    render(j);
+    $("snap").disabled = false;
+    const n = j.dets.length;
+    try { await saveDetection("image", f.name, j.ms, j.current); await loadHistory(); showDbMessage("Hasil deteksi gambar tersimpan ke database."); } catch(dbErr) { showDbMessage("Deteksi berhasil, tetapi riwayat gagal disimpan: " + dbErr.message, true); }
+    say(n ? `${n} ${lang === "id" ? "kendaraan" : "vehicles"}` : t("none"), "", `${j.ms} ms`);
+    $("sum").textContent = "";
+    if (j.compare) {
+      $("cmpCard").hidden = false;
+      $("cY").textContent = n + " " + (lang === "id" ? "kendaraan" : "vehicles");
+      $("cYs").textContent = j.ms + " ms";
+      const c = j.compare;
+      $("cM").textContent = c.error ? "-" : t(c.label);
+      $("cMs").textContent = c.error ? c.error : `${(c.confidence * 100).toFixed(1)}% • ${c.ms} ms`;
+    }
+  } catch (e) {
+    say(e.message, "err");
+  }
+}
+
+$("rephoto").onclick = () => { if (currentFile && mediaKind === "photo") runPhoto(currentFile); };
+
+$("go").onclick = async () => {
+  const f = currentFile;
+  if (!f || mediaKind !== "video") return;
+  if (!classes().length) return say(t("noCls"), "err");
+  const b = fd();
+  b.append("video", f);
+  b.append("stride", $("stride").value);
+  $("go").disabled = true;
+  $("progWrap").hidden = false;
+  $("prog").value = 0;
+  $("progPct").textContent = "0%";
+  say(t("uploading"));
+  $("vid").pause();
+  try {
+    const r = await fetch("/api/video", { method: "POST", body: b });
+    const j = await r.json();
+    if (!r.ok) throw Error(j.error);
+    say(t("busy"));
+    for (;;) {
+      await new Promise(res => setTimeout(res, 700));
+      const s = await (await fetch("/api/job/" + j.job)).json();
+      const p = s.progress || 0;
+      $("prog").value = p;
+      $("progPct").textContent = Math.round(p * 100) + "%";
+      if (s.status === "error") throw Error(s.error);
+      if (s.status === "done") {
+        videoDone(j.job, s.result);
+        try { await saveDetection("video", f.name, s.result.processing_time_ms, s.result.total); await loadHistory(); showDbMessage("Riwayat deteksi video tersimpan."); } catch(dbErr) { showDbMessage("Video selesai, tetapi riwayat gagal disimpan: " + dbErr.message, true); }
+        break;
+      }
+    }
+  } catch (e) {
+    say(e.message, "err");
+  }
+  $("go").disabled = false;
+  $("progWrap").hidden = true;
+};
+
+function videoDone(id, r) {
+  jobUrl = "/api/job/" + id;
+  series = r.series;
+  render({ current: r.series.length ? r.series[r.series.length - 1] : {}, total: r.total });
+  drawChart();
+  const v = $("vid");
+  v.src = jobUrl + "/video";
+  v.muted = false;
+  v.load();
+  $("dl").href = jobUrl + "/video";
+  $("dl").hidden = false;
+  $("csv").disabled = false;
+  $("snap").disabled = false;
+  $("sum").textContent = t("sumv")(r);
+  say(t("done"));
+}
+
+/* 6. Exports */
+$("csv").onclick = () => {
+  if (jobUrl) return location.href = jobUrl + "/csv";
+  const rows = [
+    ["second", ...CL],
+    ...series.map(s => [s.t, ...CL.map(k => s[k])])
+  ];
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([rows.map(r => r.join(",")).join("\n")], { type: "text/csv" }));
+  a.download = "vehiclesense_live.csv";
+  a.click();
+};
+
+$("snap").onclick = () => {
+  const c = document.createElement("canvas");
+  const isPhoto = mediaKind === "photo";
+  const m = isPhoto ? $("img") : $("vid");
+  c.width = m.naturalWidth || m.videoWidth;
+  c.height = m.naturalHeight || m.videoHeight;
+  if (!c.width || !c.height) return;
+  const g = c.getContext("2d");
+  g.drawImage(m, 0, 0);
+  if (!isPhoto) g.drawImage($("ov"), 0, 0, c.width, c.height);
+  const a = document.createElement("a");
+  a.href = c.toDataURL("image/jpeg", 0.92);
+  a.download = "vehiclesense_snapshot.jpg";
+  a.click();
+};
+
+/* 7. Live Cam */
+async function stopCam(save=false) {
+  const shouldSave = save && live && !liveSaved && liveStartedAt > 0;
+  live = false;
+  if (shouldSave) { liveSaved = true; try { await saveDetection("live", "Live Camera", liveProcessingMs, liveTotals); await loadHistory(); showDbMessage("Riwayat live camera tersimpan."); } catch(e) { showDbMessage("Kamera dihentikan, tetapi riwayat gagal disimpan: " + e.message, true); } }
+  if (stream) {
+    stream.getTracks().forEach(x => x.stop());
+    stream = null;
+  }
+  $("vid").srcObject = null;
+  $("liveHud").hidden = true;
+  $("cam").classList.remove("on");
+  $("cam").textContent = t("startcam");
+}
+
+$("cam").onclick = async () => {
+  if (stream) {
+    await stopCam(true);
+    resetWorkspace();
+    return;
+  }
+  if (!classes().length) return say(t("noCls"), "err");
+
+  // Clear any uploaded media before starting live camera
+  currentFile = null;
+  mediaKind = "live";
+  $("file").value = "";
+  $("img").hidden = true;
+  $("rephoto").hidden = true;
+  $("go").hidden = true;
+  $("progWrap").hidden = true;
+  $("stage").classList.remove("clickable");
+  $("fileBadge").textContent = "LIVE CAM";
+  $("fileBadge").hidden = false;
+
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: $("facing").value, width: { ideal: 1280 } },
+      audio: false
+    });
+  } catch (e) {
+    resetWorkspace();
+    return say(t("camErr"), "err");
+  }
+  const v = $("vid");
+  v.controls = false;
+  v.srcObject = stream;
+  await v.play();
+  v.hidden = false;
+  $("emptyState").hidden = true;
+  $("stage").classList.add("has-media");
+  $("liveHud").hidden = false;
+  fitStage(v.videoWidth, v.videoHeight);
+  resetResults();
+  liveTotals = { bus: 0, car: 0, motor: 0 }; liveStartedAt = Date.now(); liveProcessingMs = 0; liveSaved = false;
+  $("snap").disabled = false;
+  $("csv").disabled = false;
+  $("cam").classList.add("on");
+  $("cam").textContent = t("stopcam");
+  say("");
+  live = true;
+  liveLoop(true);
+};
+
+async function liveLoop(first) {
+  const v = $("vid"), c = document.createElement("canvas");
+  let reset = first, n = 0, t0 = performance.now();
+  while (live) {
+    if (!v.videoWidth || !v.videoHeight) {
+      await new Promise(r => setTimeout(r, 100));
+      continue;
+    }
+    const w = 640, h = Math.round(w * v.videoHeight / v.videoWidth);
+    c.width = w; c.height = h;
+    c.getContext("2d").drawImage(v, 0, 0, w, h);
+    const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.7));
+    if (!live) break;
+    const b = fd();
+    b.append("image", blob, "f.jpg");
+    b.append("sid", sid);
+    if (reset) b.append("reset", "1");
+    reset = false;
+    try {
+      const res = await fetch("/api/live", { method: "POST", body: b });
+      const j = await res.json();
+      if (!live) break;
+      if (j.error) throw Error(j.error);
+      drawBoxes(j.dets);
+      liveTotals = j.total || liveTotals;
+      liveProcessingMs += Math.max(0, Number(j.ms) || 0);
+      render(j);
+      const nowSec = Math.floor(performance.now() / 1000);
+      if (nowSec !== lastSec) {
+        lastSec = nowSec;
+        series.push({ t: series.length, ...j.current });
+        drawChart();
+      }
+      n++;
+      const fps = n / ((performance.now() - t0) / 1000);
+      $("hudFps").textContent = `${fps.toFixed(1)} FPS`;
+      say(`${fps.toFixed(1)} FPS`, "", `${j.ms} ms`);
+    } catch (e) {
+      say(e.message, "err");
+      await new Promise(r => setTimeout(r, 1000));
+    }
+  }
+}
+
+applyTheme(theme);
+resetWorkspace();
+</script>
+</body>
+</html>

@@ -1,0 +1,41 @@
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Virtual environment
+.venv/
+venv/
+env/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Generated files
+runs/
+outputs/
+uploads/
+temp/
+*.tmp
+
+# IDE and editor
+.vscode/
+.idea/
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Node.js (if applicable)
+node_modules/
+
+# Python test and coverage
+.pytest_cache/
+.coverage
+htmlcov/

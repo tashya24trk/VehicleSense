@@ -1,0 +1,6 @@
+{
+  "name": "VehicleSense — Spatial Vision",
+  "description": "Computer vision vehicle detection and counting dashboard powered by YOLOv8 and ByteTrack with analytics and database management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
